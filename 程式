@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ABC 奇幻旅程 - 評分加強版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@700&display=swap');
+
+        body {
+            font-family: 'Quicksand', 'Noto Sans TC', sans-serif;
+            background: #fffbe6;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.4s ease-in-out;
+            position: absolute;
+            width: 100%;
+            top: 0;
+            left: 0;
+        }
+
+        #canvas-wrapper {
+            position: relative;
+            width: 320px;
+            height: 420px;
+            background: white;
+            border: 8px solid #ffd93d;
+            border-radius: 40px;
+            box-shadow: 0 12px 0 #facd12;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .alphabet-bg {
+            position: absolute;
+            font-size: 280px;
+            font-weight: 700;
+            color: #f3f4f6;
+            z-index: 1;
+            line-height: 1;
+        }
+
+        canvas {
+            position: relative;
+            z-index: 2;
+            cursor: crosshair;
+            touch-action: none;
+            border-radius: 30px;
+        }
+
+        .hidden { display: none !important; }
+
+        /* 評分彈窗 */
+        #score-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+        }
+
+        .star-container {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .star {
+            font-size: 80px;
+            color: #ccc;
+            transform: scale(0);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .star.filled {
+            color: #ffd700;
+            transform: scale(1);
+            filter: drop-shadow(0 0 10px rgba(255,215,0,0.8));
+        }
+
+        .word-card {
+            background: white;
+            padding: 40px;
+            border-radius: 50px;
+            border: 8px solid #6BCB77;
+            text-align: center;
+            box-shadow: 0 12px 0 #4e9f58;
+            min-width: 320px;
+            animation: popIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.7); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .btn-primary {
+            background: #ff6b6b;
+            color: white;
+            padding: 15px 40px;
+            border-radius: 100px;
+            font-size: 22px;
+            font-weight: bold;
+            box-shadow: 0 6px 0 #ee5253;
+        }
+
+        .btn-primary:active {
+            transform: translateY(3px);
+            box-shadow: 0 3px 0 #ee5253;
+        }
+
+        .btn-toggle {
+            background: #4facfe;
+            color: white;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        .nav-info {
+            position: absolute;
+            top: 20px;
+            font-size: 18px;
+            color: #8b5cf6;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 第一階段：描寫字母 -->
+    <div id="step-trace" class="container">
+        <div class="nav-info">學習進度: <span id="progress-text">1</span> / 26</div>
+        <h1 class="text-3xl text-orange-500 font-bold mb-4">跟著描描看</h1>
+        <button onclick="toggleCase()" class="btn-toggle">切換至 <span id="toggle-label">小寫</span></button>
+
+        <div id="canvas-wrapper">
+            <div id="bg-char" class="alphabet-bg">A</div>
+            <canvas id="paintCanvas" width="300" height="400"></canvas>
+        </div>
+
+        <div class="flex flex-col items-center gap-2">
+            <button onclick="calculateScore()" class="btn-primary">完成，看評分！ ➔</button>
+            <button onclick="clearCanvas()" class="text-gray-400 underline font-bold mt-2">清除重畫</button>
+        </div>
+    </div>
+
+    <!-- 評分畫面遮罩 -->
+    <div id="score-overlay">
+        <div class="star-container">
+            <div id="star1" class="star">★</div>
+            <div id="star2" class="star">★</div>
+            <div id="star3" class="star">★</div>
+        </div>
+        <h2 id="score-text" class="text-4xl font-bold mb-8">Good Job!</h2>
+        <button onclick="showWordPage()" class="btn-primary" style="background: #4facfe; box-shadow: 0 6px 0 #008ae6;">查看單字卡</button>
+    </div>
+
+    <!-- 第二階段：對應單字與發音 -->
+    <div id="step-word" class="container hidden">
+        <div class="word-card">
+            <div id="display-emoji" class="text-[120px] mb-4 cursor-pointer" onclick="playCurrentWord()">🍎</div>
+            <h2 id="display-case" class="text-4xl font-bold text-blue-400 mb-2">A & a</h2>
+            <h2 id="display-word" class="text-6xl font-bold text-red-500">Apple</h2>
+        </div>
+        
+        <div class="mt-10 flex flex-col gap-4 items-center">
+            <button onclick="nextLetter()" class="btn-primary" style="background: #6BCB77; box-shadow: 0 6px 0 #4e9f58;">下一個字母 ➔</button>
+            <button onclick="backToTrace()" class="text-blue-500 font-bold underline">再寫一次</button>
+        </div>
+    </div>
+
+    <script>
+        const alphabetData = [
+            { char: 'A', word: 'Apple', emoji: '🍎' },
+            { char: 'B', word: 'Ball', emoji: '🏀' },
+            { char: 'C', word: 'Cat', emoji: '🐱' },
+            { char: 'D', word: 'Dog', emoji: '🐶' },
+            { char: 'E', word: 'Elephant', emoji: '🐘' },
+            { char: 'F', word: 'Fish', emoji: '🐟' },
+            { char: 'G', word: 'Grape', emoji: '🍇' },
+            { char: 'H', word: 'Hat', emoji: '🎩' },
+            { char: 'I', word: 'Ice cream', emoji: '🍦' },
+            { char: 'J', word: 'Juice', emoji: '🥤' },
+            { char: 'K', word: 'Kite', emoji: '🪁' },
+            { char: 'L', word: 'Lion', emoji: '🦁' },
+            { char: 'M', word: 'Monkey', emoji: '🐒' },
+            { char: 'N', word: 'Nose', emoji: '👃' },
+            { char: 'O', word: 'Orange', emoji: '🍊' },
+            { char: 'P', word: 'Pig', emoji: '🐷' },
+            { char: 'Q', word: 'Queen', emoji: '👸' },
+            { char: 'R', word: 'Rabbit', emoji: '🐰' },
+            { char: 'S', word: 'Sun', emoji: '☀️' },
+            { char: 'T', word: 'Tiger', emoji: '🐯' },
+            { char: 'U', word: 'Umbrella', emoji: '☂️' },
+            { char: 'V', word: 'Van', emoji: '🚐' },
+            { char: 'W', word: 'Watch', emoji: '⌚' },
+            { char: 'X', word: 'Xylophone', emoji: '🎹' },
+            { char: 'Y', word: 'Yo-yo', emoji: '🪀' },
+            { char: 'Z', word: 'Zebra', emoji: '🦓' }
+        ];
+
+        let currentIndex = 0;
+        let isUpperCase = true;
+        const canvas = document.getElementById('paintCanvas');
+        const ctx = canvas.getContext('2d');
+        let painting = false;
+
+        ctx.lineWidth = 25; 
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(79, 172, 254, 0.8)';
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        function draw(e) {
+            if (!painting) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+        }
+
+        canvas.addEventListener('mousedown', (e) => { painting = true; draw(e); });
+        canvas.addEventListener('mouseup', () => { painting = false; ctx.beginPath(); });
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); painting = true; draw(e); });
+        canvas.addEventListener('touchend', () => { painting = false; ctx.beginPath(); });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); draw(e); });
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function toggleCase() {
+            isUpperCase = !isUpperCase;
+            updateAlphabetView();
+            clearCanvas();
+        }
+
+        function playAudio(text) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.8;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function playCurrentWord() {
+            playAudio(alphabetData[currentIndex].word);
+        }
+
+        // 核心功能：計算評分
+        function calculateScore() {
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let pixelCount = 0;
+            for (let i = 3; i < imageData.length; i += 4) {
+                if (imageData[i] > 0) pixelCount++;
+            }
+
+            // 簡單邏輯：根據畫過的像素數量判斷星星
+            // 這裡可以根據字母複雜度調整數值，目前為示範基準
+            let stars = 1;
+            if (pixelCount > 2000) stars = 2;
+            if (pixelCount > 5000) stars = 3;
+
+            showScore(stars);
+        }
+
+        function showScore(count) {
+            const overlay = document.getElementById('score-overlay');
+            const scoreText = document.getElementById('score-text');
+            overlay.style.display = 'flex';
+
+            // 重置星星
+            for (let i = 1; i <= 3; i++) {
+                document.getElementById('star' + i).classList.remove('filled');
+            }
+
+            // 顯示文字
+            const feedback = ["Try again!", "Good Job!", "Awesome!", "Perfect!"];
+            scoreText.innerText = feedback[count];
+            playAudio(feedback[count]);
+
+            // 動態點亮星星
+            for (let i = 1; i <= count; i++) {
+                setTimeout(() => {
+                    document.getElementById('star' + i).classList.add('filled');
+                }, i * 300);
+            }
+        }
+
+        function showWordPage() {
+            document.getElementById('score-overlay').style.display = 'none';
+            document.getElementById('step-trace').classList.add('hidden');
+            document.getElementById('step-word').classList.remove('hidden');
+
+            const data = alphabetData[currentIndex];
+            document.getElementById('display-emoji').innerText = data.emoji;
+            document.getElementById('display-word').innerText = data.word;
+            document.getElementById('display-case').innerText = `${data.char} & ${data.char.toLowerCase()}`;
+            
+            playAudio(`${data.char}. ${data.word}`);
+        }
+
+        function nextLetter() {
+            currentIndex = (currentIndex + 1) % alphabetData.length;
+            updateAlphabetView();
+            backToTrace();
+        }
+
+        function backToTrace() {
+            clearCanvas();
+            document.getElementById('step-word').classList.add('hidden');
+            document.getElementById('step-trace').classList.remove('hidden');
+        }
+
+        function updateAlphabetView() {
+            const data = alphabetData[currentIndex];
+            document.getElementById('bg-char').innerText = isUpperCase ? data.char : data.char.toLowerCase();
+            document.getElementById('progress-text').innerText = currentIndex + 1;
+            document.getElementById('toggle-label').innerText = isUpperCase ? "小寫" : "大寫";
+        }
+
+        window.onload = updateAlphabetView;
+    </script>
+</body>
+</html>
